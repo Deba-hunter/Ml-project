@@ -5,18 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI Object Scanner & Speaker</title>
 
-  <!-- TensorFlow.js & MobileNet CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0/dist/mobilenet.min.js"></script>
 
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     body {
       background: #0f172a;
       color: #f8fafc;
@@ -25,7 +18,6 @@
       padding: 16px 12px;
       min-height: 100vh;
     }
-
     .app {
       width: 100%;
       max-width: 460px;
@@ -35,35 +27,19 @@
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
       height: fit-content;
     }
-
-    h1 {
-      text-align: center;
-      font-size: 22px;
-      color: #38bdf8;
-      margin-bottom: 4px;
-    }
-
-    .subtitle {
-      text-align: center;
-      font-size: 12px;
-      color: #94a3b8;
-      margin-bottom: 14px;
-    }
-
+    h1 { text-align: center; font-size: 22px; color: #38bdf8; margin-bottom: 4px; }
+    .subtitle { text-align: center; font-size: 12px; color: #94a3b8; margin-bottom: 12px; }
     .status {
       text-align: center;
       font-size: 13px;
-      padding: 8px;
+      padding: 8px 10px;
       border-radius: 8px;
       background: #0f172a;
       color: #facc15;
       margin-bottom: 12px;
     }
-
-    .status.ready {
-      color: #4ade80;
-    }
-
+    .status.ready { color: #4ade80; }
+    .status.err { color: #f87171; }
     .video-wrap {
       width: 100%;
       border-radius: 12px;
@@ -76,19 +52,8 @@
       align-items: center;
       justify-content: center;
     }
-
-    video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-
-    .btn-row {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
+    video { width: 100%; height: 100%; object-fit: cover; }
+    .btn-row { display: flex; gap: 8px; margin-bottom: 12px; }
     button {
       flex: 1;
       padding: 12px;
@@ -98,22 +63,9 @@
       font-weight: 600;
       cursor: pointer;
     }
-
-    .btn-cam {
-      background: #334155;
-      color: #fff;
-    }
-
-    .btn-scan {
-      background: #0284c7;
-      color: #fff;
-    }
-
-    .btn-scan:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
+    .btn-cam { background: #334155; color: #fff; }
+    .btn-scan { background: #0284c7; color: #fff; }
+    .btn-scan:disabled { opacity: 0.45; cursor: not-allowed; }
     .result-box {
       background: #0f172a;
       border-radius: 12px;
@@ -121,47 +73,20 @@
       border: 1px solid #334155;
       text-align: center;
     }
-
-    .result-title {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-bottom: 4px;
-    }
-
-    .result-main {
-      font-size: 20px;
-      font-weight: 700;
-      color: #38bdf8;
-      margin-bottom: 6px;
-      text-transform: capitalize;
-    }
-
-    .result-conf {
-      font-size: 13px;
-      color: #4ade80;
-      margin-bottom: 10px;
-    }
-
-    .other-preds {
-      text-align: left;
-      font-size: 12px;
-      color: #cbd5e1;
-      border-top: 1px solid #334155;
-      padding-top: 8px;
-    }
-
-    .other-preds div {
-      margin-top: 4px;
-    }
+    .result-title { font-size: 12px; color: #94a3b8; margin-bottom: 4px; }
+    .result-main { font-size: 22px; font-weight: 700; color: #38bdf8; margin-bottom: 6px; text-transform: capitalize; }
+    .result-conf { font-size: 13px; color: #4ade80; margin-bottom: 10px; }
+    .other-preds { text-align: left; font-size: 12px; color: #cbd5e1; border-top: 1px solid #334155; padding-top: 8px; }
+    .other-preds div { margin-top: 4px; }
   </style>
 </head>
 <body>
 
   <div class="app">
     <h1>AI Object Scanner</h1>
-    <p class="subtitle">Mobile Camera se dekhega aur bol kar batayega (ML / Computer Vision)</p>
+    <p class="subtitle">Mobile Camera se dekhega aur bol kar batayega</p>
 
-    <div id="status" class="status">ML Model load ho raha hai... (5-10 sec ruk jao)</div>
+    <div id="status" class="status">ML Model load ho raha hai...</div>
 
     <div class="video-wrap">
       <video id="webcam" autoplay playsinline muted></video>
@@ -180,8 +105,12 @@
     </div>
   </div>
 
+  <!-- Hidden canvas for reliable mobile frame capture -->
+  <canvas id="snap" style="display:none;"></canvas>
+
   <script>
     const video = document.getElementById('webcam');
+    const snap = document.getElementById('snap');
     const statusEl = document.getElementById('status');
     const scanBtn = document.getElementById('scan-btn');
     const mainLabel = document.getElementById('main-label');
@@ -192,24 +121,37 @@
     let currentStream = null;
     let useBackCamera = true;
 
-    // 1. Load MobileNet ML Model
-    async function loadModel() {
-      try {
-        model = await mobilenet.load();
-        statusEl.textContent = '✅ ML Model Ready! Camera On karo aur Scan dabao.';
-        statusEl.classList.add('ready');
-        if (currentStream) {
-          scanBtn.disabled = false;
-        }
-      } catch (err) {
-        statusEl.textContent = 'Model load karne mein error aaya. Internet check karo.';
+    function updateStatus(msg, type = '') {
+      statusEl.textContent = msg;
+      statusEl.className = 'status ' + type;
+    }
+
+    function checkReady() {
+      if (model && currentStream) {
+        scanBtn.disabled = false;
+        updateStatus('✅ Ready! Cheez dikhao aur "Scan & Bolo" dabao.', 'ready');
       }
     }
 
-    // 2. Start / Switch Phone Camera
+    // 1. Load MobileNet ML Model
+    async function loadModel() {
+      updateStatus('ML Model load ho raha hai... (5-15 sec)');
+      try {
+        await tf.ready();
+        model = await mobilenet.load({ version: 2, alpha: 1.0 });
+        checkReady();
+        if (!currentStream) {
+          updateStatus('✅ Model ready! Ab "Camera On" dabao.', 'ready');
+        }
+      } catch (err) {
+        updateStatus('❌ Model load fail: ' + (err.message || 'Internet check karo'), 'err');
+      }
+    }
+
+    // 2. Start / Switch Camera
     async function startCamera() {
       if (currentStream) {
-        currentStream.getTracks().forEach(track => track.stop());
+        currentStream.getTracks().forEach(t => t.stop());
       }
 
       const facingMode = useBackCamera ? 'environment' : 'user';
@@ -217,38 +159,47 @@
 
       try {
         currentStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: facingMode },
+          video: { facingMode: { ideal: facingMode } },
           audio: false
         });
         video.srcObject = currentStream;
-        if (model) {
-          scanBtn.disabled = false;
-        }
+        await video.play();
+        checkReady();
       } catch (err) {
-        statusEl.textContent = 'Camera permission allow karo (HTTPS/GitHub Pages par hi chalta hai).';
-        statusEl.classList.remove('ready');
+        updateStatus('❌ Camera error: ' + err.name, 'err');
       }
     }
 
-    // 3. Speak Result using Browser Speech Synthesis
+    // 3. Speak Result
     function speakText(text) {
       if (!('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'en-IN';
-      utter.rate = 0.95;
-      window.speechSynthesis.speak(utter);
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'en-IN';
+        utter.rate = 0.95;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
     }
 
-    // 4. Detect Object from Camera Frame & Speak
+    // 4. Capture Frame & Classify
     async function detectAndSpeak() {
-      if (!model || !currentStream) return;
+      if (!model || !currentStream || video.readyState < 2) {
+        updateStatus('⏳ Camera ya Model abhi ready nahi hai.', '');
+        return;
+      }
 
       scanBtn.disabled = true;
       scanBtn.textContent = 'Scanning...';
 
+      // Draw current video frame onto canvas
+      snap.width = video.videoWidth || 320;
+      snap.height = video.videoHeight || 240;
+      const ctx = snap.getContext('2d');
+      ctx.drawImage(video, 0, 0, snap.width, snap.height);
+
       try {
-        const predictions = await model.classify(video);
+        const predictions = await model.classify(snap);
 
         if (predictions && predictions.length > 0) {
           const top = predictions[0];
@@ -267,24 +218,24 @@
             otherList.appendChild(div);
           });
 
-          speakText(`This looks like a ${cleanName}`);
+          speakText(`This is ${cleanName}`);
         } else {
           mainLabel.textContent = 'Pehchan nahi paaya';
           mainConf.textContent = '';
           speakText('Sorry, I could not recognize this.');
         }
       } catch (e) {
-        mainLabel.textContent = 'Error aa gaya';
-        mainConf.textContent = '';
+        mainLabel.textContent = 'Scan error';
+        mainConf.textContent = e.message || '';
       }
 
       scanBtn.disabled = false;
       scanBtn.textContent = 'Scan & Bolo';
     }
 
-    // Auto start
-    loadModel();
+    // Start both
     startCamera();
+    loadModel();
   </script>
 </body>
 </html>
